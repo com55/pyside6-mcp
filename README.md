@@ -3,7 +3,7 @@
 Playwright-style MCP server for PySide6 apps — lets AI assistants see, control, and debug your Python desktop GUI without modifying your app's source code.
 
 ```
-AI assistant → MCP tools → pyside6-mcp server → HTTP bridge → PySide6 app
+AI assistant → MCP tools → pyside6-mcp server → HTTP bridge (ephemeral localhost port) → PySide6 app
 ```
 
 ## Features
@@ -34,14 +34,9 @@ The MCP server (stdio) and the in-app bridge are separate:
 | **MCP server** (`pyside6-mcp`) | AI client's MCP process | No |
 | **Bridge** (`python -m pyside6_mcp …`) | Inside your PySide6 app | Yes |
 
-### Target app setup (required)
-
-Install pyside6-mcp into **the app's venv** so the bridge module is importable:
-
-```bash
-cd your-pyside6-project
-uv add --dev "pyside6-mcp @ git+https://github.com/com55/pyside6-mcp"
-```
+**No changes to the target project.** `launch_app(cwd=…)` injects only the
+bridge modules via an isolated `PYTHONPATH` — nothing is added to `pyproject.toml`,
+and the MCP server's dependencies (fastmcp, httpx, …) never enter the app environment.
 
 ### MCP server — Claude Code
 
@@ -68,11 +63,7 @@ claude mcp add -s project pyside6 -- uvx --from git+https://github.com/com55/pys
 claude mcp add pyside6 -- uvx --from git+https://github.com/com55/pyside6-mcp pyside6-mcp
 ```
 
-Optionally set a custom port with `-e`:
-
-```bash
-claude mcp add -s user -e PYSIDE6_MCP_PORT=7890 pyside6 -- uvx --from git+https://github.com/com55/pyside6-mcp pyside6-mcp
-```
+`launch_app` binds an ephemeral localhost port per app and keys the session by the Qt process pid. You do not set `PYSIDE6_MCP_PORT` on the MCP server.
 
 ### MCP server — Cursor
 
@@ -96,12 +87,6 @@ Add the server to your MCP config. Requires [uv](https://docs.astral.sh/uv/) on 
     }
   }
 }
-```
-
-Optional custom port:
-
-```json
-"env": { "PYSIDE6_MCP_PORT": "7890" }
 ```
 
 After saving, reload MCP servers in **Cursor Settings → MCP** (toggle off/on or restart Cursor).
@@ -133,10 +118,7 @@ Any MCP client that supports **stdio** servers can use this config block:
   "mcpServers": {
     "pyside6": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/com55/pyside6-mcp", "pyside6-mcp"],
-      "env": {
-        "PYSIDE6_MCP_PORT": "7890"
-      }
+      "args": ["--from", "git+https://github.com/com55/pyside6-mcp", "pyside6-mcp"]
     }
   }
 }
@@ -146,21 +128,34 @@ Place it wherever that client expects MCP config (user-level or project-level).
 See [`examples/mcp-config.json`](examples/mcp-config.json) for the canonical template.
 
 > **Note:** `uvx` downloads and runs the MCP server in an isolated env — PySide6 is **not**
-> required there. PySide6 is only needed in the target app's venv (bridge setup above).
+> required there. PySide6 is only needed in the target app's venv (already a project dependency).
 
 ## Usage
 
-### Launch your app through the bridge (no source changes needed)
+### From MCP (recommended — zero project setup)
+
+```
+launch_app(cwd="/path/to/project")                              # main.py at root
+launch_app(cwd="/path/to/project", script="app.py")             # other name at root
+launch_app(cwd="/path/to/project", script="backend/gui.py")   # entry in subfolder
+get_launch_help()                                               # full script decision guide
+list_apps()                                                     # pids of apps this server launched
+```
+
+`cwd` is the project root (`pyproject.toml`). `script` is the entry `.py` **relative to cwd**.
+
+`launch_app` returns `{pid}` (the Qt app process, not the `uv` wrapper). Other tools omit `pid` to target the last launched app; pass `pid=` when several are running. Do not pass `port=`.
+
+### Manual equivalent (same isolated PYTHONPATH that `launch_app` builds)
 
 ```bash
-# Instead of: python main.py
-python -m pyside6_mcp main.py
-
-# With uv
+cd your-pyside6-project
+# PYTHONPATH must point at a directory that contains *only* pyside6_mcp
+# (bridge modules). Do not point it at the MCP server's site-packages.
 uv run python -m pyside6_mcp main.py
 ```
 
-The bridge starts automatically on `http://127.0.0.1:7890`.
+The bridge starts automatically. Manual runs default to `http://127.0.0.1:7890` (override with `PYSIDE6_MCP_PORT`). `launch_app` always uses an ephemeral port.
 
 ### Or: embed the bridge (optional, for always-on)
 
@@ -181,32 +176,34 @@ Once the app is running with the bridge active, ask your assistant:
 
 Your assistant uses the `launch_app`, `screenshot`, `get_widget_tree`, `find_widget`, `click`, `type_text`, `get_logs`, and other tools automatically.
 
-`launch_app` returns only when the UI is ready (a visible top-level window that has been quiet for at least 500 ms), not merely when the bridge HTTP server is up. Default `timeout` is 30 seconds.
+`launch_app` returns only when the UI is ready (a visible top-level window that has been quiet for at least 500 ms), not merely when the bridge HTTP server is up. Default `timeout` is 45 seconds.
 
 ## Tools
 
 | Tool | Description |
 |------|-------------|
-| `launch_app(command, cwd, port, timeout)` | Launch app and wait for UI readiness |
-| `wait_until_ready(timeout, quiet_ms)` | Wait for UI readiness on an already-running app |
-| `wait_for_idle(timeout, quiet_ms)` | Wait until UI has been quiet after an action |
-| `get_app_status(port)` | Process + bridge health; detects likely modal blocks |
-| `stop_app(port)` | Stop a launched app |
-| `screenshot(widget_id?)` | Capture window or specific widget (modal/active-window aware) |
-| `get_widget_tree()` | Full widget hierarchy with IDs |
-| `get_widget_info(widget_id)` | Detailed properties of one widget |
-| `get_app_state()` | Active window, focus, screen info |
-| `find_widget(class_name?, object_name?, text?, visible?)` | Search widgets |
-| `click(widget_id?, x?, y?, button?)` | Mouse click |
-| `double_click(widget_id, x?, y?)` | Double click |
-| `type_text(text, widget_id?)` | Keyboard input |
-| `press_key(key)` | Named key: enter, escape, tab, up/down, f5, … |
-| `scroll(dy, widget_id?, dx?)` | Scroll wheel |
-| `list_actions()` | List QAction menu/toolbar items |
-| `trigger_action(name?, text?)` | Trigger a QAction without clicking menus |
-| `get_logs(n?)` | Recent Python log records |
-| `get_app_output(port?, n?)` | Raw stdout/stderr from launched app |
-| `eval_python(code)` | Execute Python inside the app process |
+| `launch_app(cwd, script?, app_args?, timeout)` | Launch app (no target-project install) and wait for UI readiness. Returns `{pid}` |
+| `list_apps()` | Pids of apps launched by this server |
+| `get_launch_help()` | How to set cwd, script, app_args before launch |
+| `wait_until_ready(timeout, quiet_ms, pid?)` | Wait for UI readiness on an already-running app |
+| `wait_for_idle(timeout, quiet_ms, pid?)` | Wait until UI has been quiet after an action |
+| `get_app_status(pid?)` | Process + bridge health; detects likely modal blocks |
+| `stop_app(pid?)` | Stop a launched app |
+| `screenshot(widget_id?, pid?)` | Capture window or specific widget (modal/active-window aware) |
+| `get_widget_tree(pid?)` | Full widget hierarchy with IDs |
+| `get_widget_info(widget_id, pid?)` | Detailed properties of one widget |
+| `get_app_state(pid?)` | Active window, focus, screen info |
+| `find_widget(class_name?, object_name?, text?, visible?, pid?)` | Search widgets |
+| `click(widget_id?, x?, y?, button?, pid?)` | Mouse click |
+| `double_click(widget_id, x?, y?, pid?)` | Double click |
+| `type_text(text, widget_id?, pid?)` | Keyboard input |
+| `press_key(key, pid?)` | Named key: enter, escape, tab, up/down, f5, … |
+| `scroll(dy, widget_id?, dx?, pid?)` | Scroll wheel |
+| `list_actions(pid?)` | List QAction menu/toolbar items |
+| `trigger_action(name?, text?, pid?)` | Trigger a QAction without clicking menus |
+| `get_logs(n?, pid?)` | Recent Python log records |
+| `get_app_output(n?, pid?)` | Raw stdout/stderr from launched app |
+| `eval_python(code, pid?)` | Execute Python inside the app process |
 
 ## Claude Code Skill
 
@@ -229,6 +226,8 @@ Once installed, Claude will automatically read the skill and use the correct wor
 ```
 pyside6_mcp/
 ├── bridge.py      # In-process HTTP server (runs inside the target app)
+├── launch.py      # Isolated PYTHONPATH inject + launch_app argv/validation
+├── session.py     # Handshake + in-memory pid → port sessions
 ├── server.py      # FastMCP stdio server (Claude talks to this)
 ├── __init__.py    # Exports install_bridge()
 └── __main__.py    # Launcher: python -m pyside6_mcp <script>

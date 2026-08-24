@@ -8,6 +8,7 @@ Usage (add to your app before app.exec()):
 import base64
 import json
 import logging
+import os
 import sys
 import threading
 import weakref
@@ -610,7 +611,7 @@ def _qt_eval(body: dict) -> dict:
 # Public entry point
 # ---------------------------------------------------------------------------
 
-def install_bridge(port: int = 7890) -> None:
+def install_bridge(port: int | None = None) -> None:
     """
     Start the pyside6-mcp bridge inside your PySide6 app.
     Call this once before app.exec():
@@ -619,16 +620,24 @@ def install_bridge(port: int = 7890) -> None:
         install_bridge()
     """
     global _proxy, _readiness_filter
+    if port is None:
+        port = int(os.environ.get("PYSIDE6_MCP_PORT", "7890"))
     # Must be created here (main thread) so Qt gives it main-thread affinity.
     _proxy = _MainProxy()
     _readiness_filter = _ReadinessFilter()
     QApplication.instance().installEventFilter(_readiness_filter)
     logging.root.addHandler(_LogCapture())
     server = _ThreadedHTTP(("127.0.0.1", port), _Handler)
+    bound_port = int(server.server_address[1])
+    handshake = os.environ.get("PYSIDE6_MCP_HANDSHAKE")
+    if handshake:
+        from pyside6_mcp.session import write_handshake
+
+        write_handshake(handshake, os.getpid(), bound_port)
     t = threading.Thread(target=server.serve_forever, daemon=True)
     t.start()
-    logger.info("pyside6-mcp bridge started on port %d", port)
+    logger.info("pyside6-mcp bridge started on port %d", bound_port)
     # Never write to stdout: when the app is spawned by the MCP server's
     # launch_app tool it inherits the server's stdout, which is the JSON-RPC
     # channel. Anything printed there corrupts the protocol.
-    print(f"[pyside6-mcp] Bridge listening on http://127.0.0.1:{port}", file=sys.stderr)
+    print(f"[pyside6-mcp] Bridge listening on http://127.0.0.1:{bound_port}", file=sys.stderr)

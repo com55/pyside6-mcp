@@ -3,11 +3,13 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import httpx
 import pytest
 
 EXAMPLE = "examples/test_app.py"
+REPO_ROOT = str(Path(__file__).resolve().parents[1])
 
 
 def _os_environ():
@@ -19,7 +21,11 @@ def test_ready_endpoint_reports_ready_after_window_shown(free_port):
     env_port = str(free_port)
     proc = subprocess.Popen(
         [sys.executable, "-m", "pyside6_mcp", EXAMPLE],
-        env={**_os_environ(), "PYSIDE6_MCP_PORT": env_port, "QT_QPA_PLATFORM": "offscreen"},
+        env={
+            **_os_environ(),
+            "PYSIDE6_MCP_PORT": env_port,
+            "QT_QPA_PLATFORM": "offscreen",
+        },
     )
     base = f"http://127.0.0.1:{free_port}"
     try:
@@ -71,20 +77,19 @@ def test_rapid_calls_reuse_connection(free_port):
         proc.wait(timeout=5)
 
 
-def _call_launch_app(server, command: str, port: int, timeout: int = 25) -> str:
+def _call_launch_app(server, cwd: str, script: str, timeout: int = 25) -> str:
     """Invoke launch_app regardless of FastMCP decorator wrapper."""
     fn = getattr(server.launch_app, "fn", server.launch_app)
-    return fn(command=command, port=port, timeout=timeout)
+    return fn(cwd=cwd, script=script, timeout=timeout)
 
 
-def _call_stop_app(server, port: int) -> str:
+def _call_stop_app(server, pid: int | None = None) -> str:
     fn = getattr(server.stop_app, "fn", server.stop_app)
-    return fn(port=port)
+    return fn(pid=pid)
 
 
 @pytest.mark.integration
-def test_launch_app_tool_waits_for_ready(free_port, monkeypatch):
-    monkeypatch.setenv("PYSIDE6_MCP_PORT", str(free_port))
+def test_launch_app_tool_waits_for_ready(monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
 
     import importlib
@@ -95,16 +100,18 @@ def test_launch_app_tool_waits_for_ready(free_port, monkeypatch):
 
     result = _call_launch_app(
         server,
-        command=f"{sys.executable} -m pyside6_mcp {EXAMPLE}",
-        port=free_port,
+        cwd=REPO_ROOT,
+        script=EXAMPLE,
         timeout=25,
     )
     data = json.loads(result)
     try:
         assert data.get("ok") is True, data
         assert data["ready"]["ready"] is True
+        assert isinstance(data.get("pid"), int)
+        assert "port" not in data
     finally:
-        _call_stop_app(server, port=free_port)
+        _call_stop_app(server, pid=data.get("pid"))
 
 
 @pytest.mark.integration
@@ -114,8 +121,11 @@ def test_screenshot_returns_png_base64(free_port):
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "pyside6_mcp", EXAMPLE],
-        env={**os.environ.copy(), "PYSIDE6_MCP_PORT": str(free_port),
-             "QT_QPA_PLATFORM": "offscreen"},
+        env={
+            **os.environ.copy(),
+            "PYSIDE6_MCP_PORT": str(free_port),
+            "QT_QPA_PLATFORM": "offscreen",
+        },
     )
     base = f"http://127.0.0.1:{free_port}"
     try:
@@ -141,8 +151,11 @@ def test_idle_endpoint_reports_idle_ms(free_port):
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "pyside6_mcp", EXAMPLE],
-        env={**os.environ.copy(), "PYSIDE6_MCP_PORT": str(free_port),
-             "QT_QPA_PLATFORM": "offscreen"},
+        env={
+            **os.environ.copy(),
+            "PYSIDE6_MCP_PORT": str(free_port),
+            "QT_QPA_PLATFORM": "offscreen",
+        },
     )
     base = f"http://127.0.0.1:{free_port}"
     try:
@@ -168,8 +181,11 @@ def test_list_actions_returns_list(free_port):
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "pyside6_mcp", EXAMPLE],
-        env={**os.environ.copy(), "PYSIDE6_MCP_PORT": str(free_port),
-             "QT_QPA_PLATFORM": "offscreen"},
+        env={
+            **os.environ.copy(),
+            "PYSIDE6_MCP_PORT": str(free_port),
+            "QT_QPA_PLATFORM": "offscreen",
+        },
     )
     base = f"http://127.0.0.1:{free_port}"
     try:
