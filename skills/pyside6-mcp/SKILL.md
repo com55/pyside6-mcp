@@ -4,7 +4,7 @@ description: >
   How to use the pyside6-mcp MCP server to see, control, and debug a running PySide6/Qt Python
   desktop app — like Playwright but for GUI. Use this skill whenever the user wants to inspect or
   interact with their PySide6 app visually: take a screenshot, click a button, type into a field,
-  read logs, inspect widget state, or launch the app from Claude. Trigger for any PySide6 or PyQt
+  read logs, inspect widget state, or launch the app. Trigger for any PySide6 or PyQt
   project where the user asks about UI behavior, wants to reproduce a bug visually, or says things
   like "screenshot", "click the button", "debug GUI", "inspect widget", "launch app", "see the UI".
 ---
@@ -13,10 +13,10 @@ description: >
 
 ## Overview
 
-`pyside6-mcp` lets Claude see and control a running PySide6 app via an HTTP bridge injected into the app process. No source code changes required.
+`pyside6-mcp` lets the agent see and control a running PySide6 app via an HTTP bridge injected into the app process. No source code changes required.
 
 ```
-Claude → MCP tools → pyside6-mcp server → HTTP bridge (ephemeral port, keyed by pid) → PySide6 app
+Agent → MCP tools → pyside6-mcp server → HTTP bridge (ephemeral port, keyed by pid) → PySide6 app
 ```
 
 > **Never edit the user's source code to add `install_bridge()`.**
@@ -26,7 +26,7 @@ Claude → MCP tools → pyside6-mcp server → HTTP bridge (ephemeral port, key
 
 ## Prerequisites
 
-Only the MCP server config in Cursor/Claude — **no install in the target app**.
+Only the MCP server config in the client — **no install in the target app**.
 The target project must already use PySide6 and be runnable via `uv run` in its directory.
 
 ## Standard Workflow
