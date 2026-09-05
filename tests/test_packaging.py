@@ -62,6 +62,7 @@ def test_server_json_registry():
     data = _load_json("server.json")
     assert data["$schema"] == SERVER_SCHEMA
     assert data["name"] == SERVER_NAME
+    assert len(data["description"]) <= 100
     assert data["version"] == PACKAGE_VERSION
     pkg = data["packages"][0]
     assert pkg["registryType"] == "pypi"
