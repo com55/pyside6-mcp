@@ -121,23 +121,38 @@ list_apps()                                                     # pids of apps t
 
 `launch_app` returns `{pid}` (the Qt app process, not the `uv` wrapper). Other tools omit `pid` to target the last launched app; pass `pid=` when several are running. Do not pass `port=`.
 
-### Manual equivalent (same isolated PYTHONPATH that `launch_app` builds)
+### Manual launch (when you start the app yourself)
+
+Prefer `launch_app` above. Use these only when the app is already running, or
+you want to start it outside the MCP server.
+
+**Without editing app source** — run the entry script through the bridge launcher
+(pulls `pyside6-mcp` into a temporary env; does not add it to the project):
 
 ```bash
 cd your-pyside6-project
-# PYTHONPATH must point at a directory that contains *only* pyside6_mcp
-# (bridge modules). Do not point it at the MCP server's site-packages.
-uv run python -m pyside6_mcp main.py
+uv run --with pyside6-mcp python -m pyside6_mcp main.py
+# other entry: … python -m pyside6_mcp app.py
+# in a subfolder: … python -m pyside6_mcp backend/gui.py
 ```
 
-The bridge starts automatically. Manual runs default to `http://127.0.0.1:7890` (override with `PYSIDE6_MCP_PORT`). `launch_app` always uses an ephemeral port.
+Bridge listens on `http://127.0.0.1:7890` by default. Override with
+`PYSIDE6_MCP_PORT`. Then from the agent call `wait_until_ready()` (and pass
+`pid=` only if you use several apps).
 
-### Or: embed the bridge (optional, for always-on)
+`launch_app` is different: it picks an ephemeral port and injects only the
+bridge modules via an isolated `PYTHONPATH` — you never set the port yourself.
+
+**Embed in the app** (always-on; requires adding the package to that project):
+
+```bash
+uv add pyside6-mcp
+```
 
 ```python
-# In your app's main(), before app.exec()
+# In your app's main(), after QApplication is created and before app.exec()
 from pyside6_mcp import install_bridge
-install_bridge()
+install_bridge()  # same default port 7890 / PYSIDE6_MCP_PORT
 ```
 
 ### From your AI assistant
