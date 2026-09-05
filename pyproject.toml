@@ -1,11 +1,11 @@
 [project]
 name = "pyside6-mcp"
 version = "0.1.0"
-description = "Playwright-style MCP server for PySide6 apps — inspect, control, and debug via Claude"
+description = "Playwright-style MCP server for PySide6 apps — inspect, control, and debug via MCP"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-keywords = ["mcp", "pyside6", "qt", "debug", "gui", "claude"]
+keywords = ["mcp", "mcp-server", "pyside6", "qt", "debug", "gui", "claude"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",

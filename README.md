@@ -1,3 +1,4 @@
+<!-- mcp-name: io.github.com55/pyside6-mcp -->
 # pyside6-mcp
 
 Playwright-style MCP server for PySide6 apps — lets AI assistants see, control, and debug your Python desktop GUI without modifying your app's source code.
@@ -14,7 +15,7 @@ AI assistant → MCP tools → pyside6-mcp server → HTTP bridge (ephemeral loc
 - **Find widgets** by class, objectName, or text content
 - **Read Python logs** captured from the app
 - **Run Python** inside the app process for advanced inspection
-- **Launch and stop** the app directly from Claude
+- **Launch and stop** the app from the agent
 
 Zero changes to your app's source code required.
 
@@ -31,104 +32,76 @@ The MCP server (stdio) and the in-app bridge are separate:
 
 | Component | Where it runs | Needs PySide6? |
 |-----------|---------------|----------------|
-| **MCP server** (`pyside6-mcp`) | AI client's MCP process | No |
+| **MCP server** (`pyside6-mcp`) | MCP client's process | No |
 | **Bridge** (`python -m pyside6_mcp …`) | Inside your PySide6 app | Yes |
 
 **No changes to the target project.** `launch_app(cwd=…)` injects only the
 bridge modules via an isolated `PYTHONPATH` — nothing is added to `pyproject.toml`,
 and the MCP server's dependencies (fastmcp, httpx, …) never enter the app environment.
 
-### MCP server — Claude Code
+Requires [uv](https://docs.astral.sh/uv/) on `PATH`. MCP Registry name:
+`io.github.com55/pyside6-mcp`.
 
-#### Option 1 — Plugin (MCP + skill in one command)
+Unlike [qt-mcp](https://github.com/0xCarbon/qt-mcp), you do **not** add this
+package to the target app or set a probe env var. `launch_app` injects the bridge.
+
+### Claude Code
+
+Plugin (MCP + skill):
 
 ```bash
 claude plugin install github:com55/pyside6-mcp
 ```
 
-Installs the MCP server and the companion skill automatically.
-
-#### Option 2 — MCP server only
-
-Register with Claude Code — pick the scope that fits:
+MCP server only:
 
 ```bash
-# user: available in every project (recommended for a debug tool)
-claude mcp add -s user pyside6 -- uvx --from git+https://github.com/com55/pyside6-mcp pyside6-mcp
-
-# project: only for the current project (saved to .mcp.json, can be committed)
-claude mcp add -s project pyside6 -- uvx --from git+https://github.com/com55/pyside6-mcp pyside6-mcp
-
-# local: only for the current project, not committed (default scope)
-claude mcp add pyside6 -- uvx --from git+https://github.com/com55/pyside6-mcp pyside6-mcp
+claude mcp add -s user pyside6 -- uvx pyside6-mcp
 ```
 
-`launch_app` binds an ephemeral localhost port per app and keys the session by the Qt process pid. You do not set `PYSIDE6_MCP_PORT` on the MCP server.
+### Cursor
 
-### MCP server — Cursor
-
-Add the server to your MCP config. Requires [uv](https://docs.astral.sh/uv/) on `PATH`.
-
-**Global** (available in every project — recommended):
-
-| OS | Config file |
-|----|-------------|
-| Windows | `%USERPROFILE%\.cursor\mcp.json` |
-| macOS / Linux | `~/.cursor/mcp.json` |
-
-**Project** (committed with the repo): `.cursor/mcp.json`
+Install the Agent Plugin from this repository (or from the Cursor Marketplace
+once listed). Manual stdio config:
 
 ```json
 {
   "mcpServers": {
     "pyside6": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/com55/pyside6-mcp", "pyside6-mcp"]
+      "args": ["pyside6-mcp"]
     }
   }
 }
 ```
 
-After saving, reload MCP servers in **Cursor Settings → MCP** (toggle off/on or restart Cursor).
+After saving, reload MCP servers in **Cursor Settings → MCP**.
+See [`examples/cursor-mcp-config.json`](examples/cursor-mcp-config.json).
 
-See [`examples/cursor-mcp-config.json`](examples/cursor-mcp-config.json) for a copy-paste template.
-
-### MCP server — VS Code / GitHub Copilot
-
-VS Code MCP uses the same stdio format. Add to your user or workspace MCP config
-(**Settings → search "MCP" → Edit in settings.json**, or `.vscode/mcp.json` depending on your setup):
+### Any stdio MCP client
 
 ```json
 {
   "mcpServers": {
     "pyside6": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/com55/pyside6-mcp", "pyside6-mcp"]
-    }
-  }
-}
-```
-
-### MCP server — other clients (Windsurf, Cline, OpenCode, …)
-
-Any MCP client that supports **stdio** servers can use this config block:
-
-```json
-{
-  "mcpServers": {
-    "pyside6": {
-      "command": "uvx",
-      "args": ["--from", "git+https://github.com/com55/pyside6-mcp", "pyside6-mcp"]
+      "args": ["pyside6-mcp"]
     }
   }
 }
 ```
 
 Place it wherever that client expects MCP config (user-level or project-level).
-See [`examples/mcp-config.json`](examples/mcp-config.json) for the canonical template.
+See [`examples/mcp-config.json`](examples/mcp-config.json).
+
+### VS Code / GitHub Copilot / other clients
+
+Same stdio block as **Any stdio MCP client**.
 
 > **Note:** `uvx` downloads and runs the MCP server in an isolated env — PySide6 is **not**
 > required there. PySide6 is only needed in the target app's venv (already a project dependency).
+>
+> To run from a git checkout instead of PyPI: `uvx --from git+https://github.com/com55/pyside6-mcp pyside6-mcp`
 
 ## Usage
 
@@ -205,21 +178,11 @@ Your assistant uses the `launch_app`, `screenshot`, `get_widget_tree`, `find_wid
 | `get_app_output(n?, pid?)` | Raw stdout/stderr from launched app |
 | `eval_python(code, pid?)` | Execute Python inside the app process |
 
-## Claude Code Skill
+## Agent Skill
 
-A companion skill is included at [`skills/pyside6-mcp/SKILL.md`](skills/pyside6-mcp/SKILL.md). It tells Claude when and how to use these tools automatically — no need to explain the workflow every time.
-
-Install it by copying the skill folder to your Claude skills directory:
-
-```bash
-# macOS / Linux
-cp -r skills/pyside6-mcp ~/.claude/skills/
-
-# Windows (PowerShell)
-Copy-Item -Recurse skills\pyside6-mcp "$env:USERPROFILE\.claude\skills\"
-```
-
-Once installed, Claude will automatically read the skill and use the correct workflow whenever you ask it to debug or interact with a PySide6 app.
+A companion skill ships at [`skills/pyside6-mcp/SKILL.md`](skills/pyside6-mcp/SKILL.md)
+and is installed automatically with the plugin. It tells the agent when and how
+to use these tools — no need to explain the workflow every time.
 
 ## Architecture
 
@@ -228,7 +191,7 @@ pyside6_mcp/
 ├── bridge.py      # In-process HTTP server (runs inside the target app)
 ├── launch.py      # Isolated PYTHONPATH inject + launch_app argv/validation
 ├── session.py     # Handshake + in-memory pid → port sessions
-├── server.py      # FastMCP stdio server (Claude talks to this)
+├── server.py      # FastMCP stdio server (the MCP client talks to this)
 ├── __init__.py    # Exports install_bridge()
 └── __main__.py    # Launcher: python -m pyside6_mcp <script>
 ```

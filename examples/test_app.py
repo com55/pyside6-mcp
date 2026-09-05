@@ -1,6 +1,6 @@
 """
 Minimal PySide6 test app with bridge installed.
-Run this, then connect Claude to the pyside6-mcp server.
+Run this, then connect an MCP client to the pyside6-mcp server.
 """
 import sys
 from PySide6.QtWidgets import (
