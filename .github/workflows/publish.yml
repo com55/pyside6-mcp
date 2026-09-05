@@ -1,0 +1,63 @@
+name: Publish
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  pypi:
+    name: Publish to PyPI
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Check tag matches package version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME#v}"
+          PY=$(python3 -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          SJ=$(python3 -c "import json; d=json.load(open('server.json')); print(d['version'])")
+          PJ=$(python3 -c "import json; d=json.load(open('server.json')); print(d['packages'][0]['version'])")
+          echo "tag=$TAG pyproject=$PY server=$SJ package=$PJ"
+          test "$TAG" = "$PY"
+          test "$TAG" = "$SJ"
+          test "$TAG" = "$PJ"
+
+      - run: uv build
+      - run: uv publish --trusted-publishing always
+
+  registry:
+    name: Publish to MCP Registry
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Assert mcp-name marker
+        run: |
+          set -euo pipefail
+          NAME=$(python3 -c "import json; print(json.load(open('server.json'))['name'])")
+          grep -q "mcp-name: $NAME" README.md
+          echo "ownership marker present for $NAME"
+
+      - name: Install mcp-publisher
+        run: |
+          set -euo pipefail
+          url=$(curl -fsSL https://api.github.com/repos/modelcontextprotocol/registry/releases/latest \
+            | grep -oE 'https://[^"]*linux[_-]amd64\.tar\.gz' | head -1)
+          test -n "$url"
+          curl -fsSL "$url" -o mcp-publisher.tar.gz
+          tar -xzf mcp-publisher.tar.gz mcp-publisher
+          chmod +x mcp-publisher
+
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
