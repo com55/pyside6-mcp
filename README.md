@@ -47,10 +47,12 @@ package to the target app or set a probe env var. `launch_app` injects the bridg
 
 ### Claude Code
 
-Plugin (MCP + skill):
+Plugin (MCP + skill). `install` only searches marketplaces you have added —
+there is no `github:` install shorthand:
 
 ```bash
-claude plugin install github:com55/pyside6-mcp
+claude plugin marketplace add com55/pyside6-mcp
+claude plugin install pyside6-mcp@pyside6-mcp
 ```
 
 MCP server only:

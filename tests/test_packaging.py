@@ -104,6 +104,14 @@ def test_example_configs_use_pypi_uvx():
         assert server["args"] == ["pyside6-mcp"]
 
 
+def test_claude_marketplace_json():
+    data = _load_json(".claude-plugin/marketplace.json")
+    assert data["name"] == "pyside6-mcp"
+    plugin = data["plugins"][0]
+    assert plugin["name"] == "pyside6-mcp"
+    assert plugin["source"] == "./"
+
+
 def test_license_file_exists():
     text = (ROOT / "LICENSE").read_text(encoding="utf-8")
     assert "MIT License" in text
