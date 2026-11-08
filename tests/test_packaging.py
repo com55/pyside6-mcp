@@ -10,7 +10,7 @@ SERVER_SCHEMA = (
     "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
 )
 SERVER_NAME = "io.github.com55/pyside6-mcp"
-PACKAGE_VERSION = "0.1.0"
+PACKAGE_VERSION = "0.1.1"
 HARNESS_NAMES = ("Claude", "Cursor", "ChatGPT", "Copilot")
 
 

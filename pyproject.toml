@@ -1,6 +1,6 @@
 [project]
 name = "pyside6-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Playwright-style MCP server for PySide6 apps — inspect, control, and debug via MCP"
 readme = "README.md"
 license = { text = "MIT" }

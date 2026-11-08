@@ -333,8 +333,9 @@ def _qt_widget_info(wid: str) -> dict:
     if not w:
         return {"error": f"Widget {wid!r} not found"}
     d = _widget_dict(w, max_depth=1)
+    # PySide6 6.12+: QObject.property() accepts str only, not QByteArray
     d["dynamic_properties"] = {
-        bytes(k).decode(): str(w.property(k))
+        (name := bytes(k).decode()): str(w.property(name))
         for k in w.dynamicPropertyNames()
     }
     return d

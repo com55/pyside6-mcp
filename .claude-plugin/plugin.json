@@ -1,6 +1,6 @@
 {
   "name": "pyside6-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Playwright-style MCP server for PySide6 apps — see, control, and debug a Python desktop GUI without modifying the app.",
   "author": {
     "name": "com55"
